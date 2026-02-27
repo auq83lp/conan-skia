@@ -193,12 +193,14 @@ class ConanSkia(ConanFile):
     options = {
         "shared" : [True, False],
         "fPIC" : [True, False],
-    } | _skia_options
+        **_skia_options
+    }
 
     default_options = {
         "shared": False,
         "fPIC": True,
-    } | _skia_default_options
+        **_skia_default_options
+    }
 
     def _is_ios_variant(self):
         os = self.settings.os
@@ -598,12 +600,20 @@ class ConanSkia(ConanFile):
 
         buildenv = VirtualBuildEnv(self).vars()
 
-        if cc := buildenv.get("CC", default=None):
-            args += f"cc=\"{cc}\"\n"
-        if cxx := buildenv.get("CXX", default=None):
-            args += f"cxx=\"{cxx}\"\n"
+        # Getting clang compiler names from used profile
+        compiler = str(self.settings.compiler)
+        if compiler == "clang":
+            compiler_c = compiler
+            compiler_cxx = f"{compiler}++"
+
+        # Leaving CC and CXX buildenv variable for backwards compatibility
+        # if not set taking compiler from profile (clang) or leave empty
+        if compiler_c is not None:
+            args += f'cc="{buildenv.get("CC", default=compiler_c)}"\n'
+        if compiler_cxx is not None:
+            args += f'cxx="{buildenv.get("CXX", default=compiler_cxx)}"\n'
         if ar := buildenv.get("AR", default=None):
-            args += f"ar=\"{ar}\"\n"
+            args += f'ar="{ar}"\n'
 
         if self.settings.os == "Emscripten":
             if emsdk := buildenv.get("EMSDK", default=None):
@@ -694,6 +704,10 @@ class ConanSkia(ConanFile):
         cflags_c = []
         cflags_cc = self.conf.get("tools.build:cxxflags", default=[], check_type=list)
         cflags_cc += [cppstd_flag(self)]
+        if compiler == "clang":
+            libcxx = self.settings.compiler.libcxx
+            if libcxx == "libc++":
+                cflags_cc += [f"-stdlib={self.settings.compiler.libcxx}"]
 
         args += f"extra_cflags={json.dumps(cflags)}\n"
         args += f"extra_cflags_c={json.dumps(cflags_c)}\n"
